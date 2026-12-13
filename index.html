@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Habits">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Habits</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0f1a;color:#eef1f8;font:16px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+iframe{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#0b0f1a;opacity:0;transition:opacity .2s}
+iframe.ready{opacity:1}
+.msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+.msg img{width:72px;height:72px;border-radius:18px}
+.msg p{color:#9aa3bd;font-size:14px;max-width:300px;margin:8px auto}
+.msg button{margin-top:10px;background:#5b4ce6;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px}
+</style>
+</head>
+<body>
+<div class="msg" id="msg"><div><img src="apple-touch-icon.png" alt=""><h3 id="t">Opening…</h3><p id="p"></p><button id="retry" style="display:none">Try again</button></div></div>
+<script>
+"use strict";
+/* Launcher only: holds no data. It looks up the dashboard's current address (url.json, updated by the PC whenever its
+   tunnel changes) and shows it full-screen. Your key stays on this phone. */
+const qs = new URLSearchParams(location.search);
+if (qs.get("k")) localStorage.setItem("hk", qs.get("k"));
+const KEY = qs.get("k") || localStorage.getItem("hk") || "";
+let frame = null, current = null;
+const say = (t, p, retry) => { document.getElementById("msg").style.display = ""; document.getElementById("t").textContent = t;
+  document.getElementById("p").textContent = p || ""; document.getElementById("retry").style.display = retry ? "" : "none"; };
+document.getElementById("retry").onclick = () => { current = null; go(); };
+async function go() {
+  if (!KEY) return say("Set-up needed", "Open the link the Journal bot sent you once (or send it /dash) so this phone has your key.");
+  let url;
+  try {
+    const r = await fetch("url.json?t=" + Date.now(), {cache: "no-store"});
+    url = (await r.json()).url;
+  } catch (e) { return say("No connection", "Check your internet and try again.", true); }
+  if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url || "")) return say("Waiting for the PC", "The dashboard isn't online yet. Is the PC on?", true);
+  if (url === current && frame) return;
+  current = url;
+  if (frame) frame.remove();
+  say("Opening…", "");
+  frame = document.createElement("iframe");
+  frame.title = "Habit Dashboard";
+  frame.allow = "clipboard-write";
+  frame.src = url + "/?k=" + encodeURIComponent(KEY) + "&shell=1";
+  const timer = setTimeout(() => say("PC not answering", "The PC may be off or restarting. It'll be back within a few minutes of starting.", true), 20000);
+  frame.onload = () => { clearTimeout(timer); frame.classList.add("ready"); document.getElementById("msg").style.display = "none"; };
+  document.body.append(frame);
+}
+go();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });   // pick up a new address after a PC restart
+</script>
+</body>
+</html>
