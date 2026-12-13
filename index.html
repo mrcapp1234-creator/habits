@@ -26,46 +26,54 @@ iframe.ready{opacity:1}
 <div class="msg" id="msg"><div><img src="apple-touch-icon.png" alt=""><h3 id="t">Opening…</h3><p id="p"></p><button id="retry" style="display:none">Try again</button></div></div>
 <script>
 "use strict";
-/* Launcher only: holds no data. It looks up the dashboard's current address (url.json, updated by the PC whenever its
-   tunnel changes) and shows it full-screen. Your key stays on this phone. */
-const qs = new URLSearchParams(location.search);
-if (qs.get("k")) localStorage.setItem("hk", qs.get("k"));
-const KEY = qs.get("k") || localStorage.getItem("hk") || "";
-let frame = null, current = null, tries = 0;
-async function alive(url) {
-  try { const r = await fetch(url + "/ping?t=" + Date.now(), {cache: "no-store"}); return r.status === 204; }
-  catch (e) { return false; }
-}
-const say = (t, p, retry) => { document.getElementById("msg").style.display = ""; document.getElementById("t").textContent = t;
-  document.getElementById("p").textContent = p || ""; document.getElementById("retry").style.display = retry ? "" : "none"; };
-document.getElementById("retry").onclick = () => { current = null; go(); };
-async function go() {
-  if (!KEY) return say("Set-up needed", "Open the link the Journal bot sent you once (or send it /dash) so this phone has your key.");
-  let url;
-  try {
-    const r = await fetch("url.json?t=" + Date.now(), {cache: "no-store"});
-    url = (await r.json()).url;
-  } catch (e) { return say("No connection", "Check your internet and try again.", true); }
-  if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url || "")) return say("Waiting for the PC", "The dashboard isn't online yet. Is the PC on?", true);
-  if (url === current && frame) return;
-  if (!(await alive(url))) {                     // PC restarting: its new address lands in url.json within a minute or two
-    say("PC is restarting", "Waiting for the dashboard to come back… (" + (++tries) + ")", true);
-    if (tries < 40) { clearTimeout(go.t); go.t = setTimeout(go, 5000); return; }
+/* The Habits app. This public page holds no data: it looks up the PC's current address (url.json, updated by the PC
+   when its tunnel changes), loads the dashboard from the PC and keeps a copy on this phone so it opens offline too.
+   Your key and your data stay on this phone and your PC. */
+(() => {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("k")) localStorage.setItem("hk", qs.get("k"));
+  const KEY = qs.get("k") || localStorage.getItem("hk") || "";
+  const OK = u => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u || "");
+  let base = localStorage.getItem("base") || "", frame = null, tries = 0;
+  const fetchT = (u, ms, o) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+    return fetch(u, Object.assign({cache: "no-store", signal: c.signal}, o || {})).finally(() => clearTimeout(t)); };
+  async function addr() {
+    try { const u = (await (await fetchT("url.json?t=" + Date.now(), 5000)).json()).url; if (OK(u)) { base = u; localStorage.setItem("base", u); window.DASH_CFG.api = u; return u; } }
+    catch (e) {}
+    return null;
   }
-  tries = 0;
-  current = url;
-  if (frame) frame.remove();
-  say("Opening…", "");
-  frame = document.createElement("iframe");
-  frame.title = "Habit Dashboard";
-  frame.allow = "clipboard-write";
-  frame.src = url + "/?k=" + encodeURIComponent(KEY) + "&shell=1";
-  const timer = setTimeout(() => say("PC not answering", "The PC may be off or restarting. It'll be back within a few minutes of starting.", true), 20000);
-  frame.onload = () => { clearTimeout(timer); frame.classList.add("ready"); document.getElementById("msg").style.display = "none"; };
-  document.body.append(frame);
-}
-go();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });   // pick up a new address after a PC restart
+  window.DASH_CFG = {api: base, key: KEY, refresh: addr};      // the dashboard reads this (window.DASH)
+  const say = (t, p, retry) => { document.getElementById("msg").style.display = ""; document.getElementById("t").textContent = t;
+    document.getElementById("p").textContent = p || ""; document.getElementById("retry").style.display = retry ? "" : "none"; };
+  document.getElementById("retry").onclick = () => { tries = 0; boot(); };
+  function show(html) {
+    if (frame) frame.remove();
+    frame = document.createElement("iframe");
+    frame.title = "Habit Dashboard";
+    frame.allow = "clipboard-write";
+    frame.srcdoc = html.replace(/<head>/i, "<head><script>window.DASH = parent.DASH_CFG;<\/script>");
+    frame.onload = () => { frame.classList.add("ready"); document.getElementById("msg").style.display = "none"; };
+    document.body.append(frame);
+  }
+  async function boot() {
+    if (!KEY) return say("Set-up needed", "Open the link the Journal bot sent you once (or send it /dash) so this phone has your key.");
+    if (!frame && localStorage.getItem("page")) show(localStorage.getItem("page"));   // open instantly from the saved copy
+    await addr();
+    let html = null;
+    if (base) try { const r = await fetchT(base + "/?t=" + Date.now(), 10000); if (r.ok) { html = await r.text(); if (!html.includes('id="main"')) html = null; } } catch (e) {}
+    if (html) {
+      if (html !== localStorage.getItem("page") || !frame) { try { localStorage.setItem("page", html); } catch (e) {} show(html); }
+      tries = 0;
+      return;
+    }
+    if (frame) return;                                   // saved copy is up; it syncs by itself when the PC is back
+    say("PC is restarting", "Waiting for the dashboard to come back… (" + (++tries) + ")", true);
+    if (tries < 40) { clearTimeout(boot.t); boot.t = setTimeout(boot, 5000); }
+  }
+  boot();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) boot(); });   // new version / new address after a PC restart
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
 </script>
 </body>
 </html>
