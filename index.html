@@ -31,7 +31,11 @@ iframe.ready{opacity:1}
 const qs = new URLSearchParams(location.search);
 if (qs.get("k")) localStorage.setItem("hk", qs.get("k"));
 const KEY = qs.get("k") || localStorage.getItem("hk") || "";
-let frame = null, current = null;
+let frame = null, current = null, tries = 0;
+async function alive(url) {
+  try { const r = await fetch(url + "/ping?t=" + Date.now(), {cache: "no-store"}); return r.status === 204; }
+  catch (e) { return false; }
+}
 const say = (t, p, retry) => { document.getElementById("msg").style.display = ""; document.getElementById("t").textContent = t;
   document.getElementById("p").textContent = p || ""; document.getElementById("retry").style.display = retry ? "" : "none"; };
 document.getElementById("retry").onclick = () => { current = null; go(); };
@@ -44,6 +48,11 @@ async function go() {
   } catch (e) { return say("No connection", "Check your internet and try again.", true); }
   if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url || "")) return say("Waiting for the PC", "The dashboard isn't online yet. Is the PC on?", true);
   if (url === current && frame) return;
+  if (!(await alive(url))) {                     // PC restarting: its new address lands in url.json within a minute or two
+    say("PC is restarting", "Waiting for the dashboard to come back… (" + (++tries) + ")", true);
+    if (tries < 40) { clearTimeout(go.t); go.t = setTimeout(go, 5000); return; }
+  }
+  tries = 0;
   current = url;
   if (frame) frame.remove();
   say("Opening…", "");
