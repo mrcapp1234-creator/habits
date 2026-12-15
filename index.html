@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Habits">
+<meta name="apple-mobile-web-app-title" content="Hub">
 <meta name="theme-color" content="#0b0f1a">
 <meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<title>Habits</title>
+<title>Hub</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0f1a;color:#eef1f8;font:16px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
 iframe{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#0b0f1a;opacity:0;transition:opacity .2s}
@@ -49,7 +49,7 @@ iframe.ready{opacity:1}
   function show(html) {
     if (frame) frame.remove();
     frame = document.createElement("iframe");
-    frame.title = "Habit Dashboard";
+    frame.title = "Hub";
     frame.allow = "clipboard-write";
     frame.srcdoc = html.replace(/<head>/i, "<head><script>window.DASH = parent.DASH_CFG;<\/script>");
     frame.onload = () => { frame.classList.add("ready"); document.getElementById("msg").style.display = "none"; };
