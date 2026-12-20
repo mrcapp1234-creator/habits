@@ -15,6 +15,7 @@ html,body{margin:0;height:100%;background:#111;color:#efefef;font:16px/1.4 syste
 iframe{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#111}
 .msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
 .msg p{color:#9c9c9c;font-size:14px;max-width:300px}
+#sw{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;padding:6px 12px;font-size:13px;opacity:.85}
 button{background:#1f3d63;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:15px}
 </style>
 </head>
@@ -29,7 +30,11 @@ button{background:#1f3d63;color:#fff;border:0;border-radius:10px;padding:10px 18
   const KEY = qs.get("k") || localStorage.getItem("tk") || "";
   const OK = u => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u || "");
   const say = (t, p, retry) => { msg.style.display = ""; document.getElementById("t").textContent = t; document.getElementById("p").textContent = p || ""; r.style.display = retry ? "" : "none"; };
-  let frame = null, tries = 0, cur = "";
+  let frame = null, tries = 0, cur = "", VIEW = localStorage.getItem("tview") || "mini";   // mini panel by default, Full = whole dashboard
+  const sw = document.createElement("button"); sw.id = "sw"; document.body.append(sw);
+  const label = () => { sw.textContent = VIEW === "full" ? "Mini" : "Full"; };
+  label();
+  sw.onclick = () => { VIEW = VIEW === "full" ? "mini" : "full"; localStorage.setItem("tview", VIEW); label(); cur = ""; boot(); };
   r.onclick = () => { tries = 0; boot(); };
   async function boot() {
     if (!KEY) return say("Set-up needed", "Open the Trading link from Telegram once so this phone has its key.");
@@ -41,7 +46,7 @@ button{background:#1f3d63;color:#fff;border:0;border-radius:10px;padding:10px 18
       if (up) {
         if (u !== cur || !frame) {
           if (frame) frame.remove();
-          frame = document.createElement("iframe"); frame.src = u + "/?k=" + encodeURIComponent(KEY);
+          frame = document.createElement("iframe"); frame.src = u + (VIEW === "full" ? "/" : "/mini") + "?k=" + encodeURIComponent(KEY);
           frame.onload = () => { msg.style.display = "none"; };
           document.body.append(frame); cur = u;
         }

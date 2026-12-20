@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Money">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Money</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0f1a;color:#eef1f8;font:16px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+iframe{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#0b0f1a;opacity:0;transition:opacity .2s}
+iframe.ready{opacity:1}
+.msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+.msg img{width:72px;height:72px;border-radius:18px}
+.msg p{color:#9aa3bd;font-size:14px;max-width:300px;margin:8px auto}
+.msg button{margin-top:10px;background:#5b4ce6;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px}
+</style>
+</head>
+<body>
+<div class="msg" id="msg"><div><img src="apple-touch-icon.png" alt=""><h3 id="t">Opening…</h3><p id="p"></p><button id="retry" style="display:none">Try again</button></div></div>
+<script>
+"use strict";
+/* The Money app (same PC dashboard as Hub, opened on its Money screens). This public page holds no data: it looks up the PC's current address (url.json, updated by the PC
+   when its tunnel changes), loads the dashboard from the PC and keeps a copy on this phone so it opens offline too.
+   Your key and your data stay on this phone and your PC. */
+(() => {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("k")) localStorage.setItem("hk", qs.get("k"));
+  const KEY = qs.get("k") || localStorage.getItem("hk") || "";
+  const OK = u => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u || "");
+  let base = localStorage.getItem("base") || "", frame = null, tries = 0;
+  const fetchT = (u, ms, o) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+    return fetch(u, Object.assign({cache: "no-store", signal: c.signal}, o || {})).finally(() => clearTimeout(t)); };
+  async function addr() {
+    try { const u = (await (await fetchT("../url.json?t=" + Date.now(), 5000)).json()).url; if (OK(u)) { base = u; localStorage.setItem("base", u); window.DASH_CFG.api = u; return u; } }
+    catch (e) {}
+    return null;
+  }
+  window.DASH_CFG = {api: base, key: KEY, refresh: addr, mode: "money"};      // the dashboard reads this (window.DASH)
+  const say = (t, p, retry) => { document.getElementById("msg").style.display = ""; document.getElementById("t").textContent = t;
+    document.getElementById("p").textContent = p || ""; document.getElementById("retry").style.display = retry ? "" : "none"; };
+  document.getElementById("retry").onclick = () => { tries = 0; boot(); };
+  function show(html) {
+    if (frame) frame.remove();
+    frame = document.createElement("iframe");
+    frame.title = "Money";
+    frame.allow = "clipboard-write";
+    frame.srcdoc = html.replace(/<head>/i, "<head><script>window.DASH = parent.DASH_CFG;<\/script>");
+    frame.onload = () => { frame.classList.add("ready"); document.getElementById("msg").style.display = "none"; };
+    document.body.append(frame);
+  }
+  async function boot() {
+    if (!KEY) return say("Set-up needed", "Open the link the Journal bot sent you once (or send it /dash) so this phone has your key.");
+    if (!frame && localStorage.getItem("mpage")) show(localStorage.getItem("mpage"));   // open instantly from the saved copy
+    await addr();
+    let html = null;
+    if (base) try { const r = await fetchT(base + "/?t=" + Date.now(), 10000); if (r.ok) { html = await r.text(); if (!html.includes('id="main"')) html = null; } } catch (e) {}
+    if (html) {
+      if (html !== localStorage.getItem("mpage") || !frame) { try { localStorage.setItem("mpage", html); } catch (e) {} show(html); }
+      tries = 0;
+      return;
+    }
+    if (frame) return;                                   // saved copy is up; it syncs by itself when the PC is back
+    say("PC is restarting", "Waiting for the dashboard to come back… (" + (++tries) + ")", true);
+    if (tries < 40) { clearTimeout(boot.t); boot.t = setTimeout(boot, 5000); }
+  }
+  boot();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) boot(); });   // new version / new address after a PC restart
+  
+})();
+</script>
+</body>
+</html>
